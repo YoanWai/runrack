@@ -38,6 +38,7 @@ go install github.com/YoanWai/runrack/cmd/runrack@latest
 ```sh
 runrack                 # the live board
 runrack --json          # one full snapshot as JSON, then exit
+runrack --json-file P   # keep collecting, refresh the JSON snapshot in file P
 runrack --once          # the board printed once, no TTY needed
 runrack doctor          # which sources work, and why not
 runrack --demo          # a made-up rack, to try it without runners
@@ -51,6 +52,8 @@ runrack --demo          # a made-up rack, to try it without runners
 | `--no-host` | leave out the HOST strip, for a board that sits next to another system monitor |
 | `--containers GLOB` | only look inside Incus containers matching the glob |
 | `--timeout 10s` | time limit for `--json`, `--once` and `doctor` |
+| `--json-file PATH` | keep collecting and write the `--json` snapshot to this file until SIGTERM or Ctrl+C |
+| `--every 10s` | how often `--json-file` writes |
 | `--width N` | board width for `--once` |
 
 Keys: arrows or `hjkl` move (down from the last runner walks into RECENT), `enter` opens a runner or a finished run, `esc` goes back, `r` refreshes every source and retries the API, `?` shows the legend, `q` quits.
@@ -70,7 +73,7 @@ A wide board opens with one line that says what a runner is and what busy, idle 
 
 Finished jobs are kept in `$XDG_STATE_HOME/runrack/history.json` (default `~/.local/state/runrack/history.json`, private to the user), up to the last 60.
 
-`--json` prints a `runrack.snapshot/v1` document with RFC 3339 UTC times and durations in seconds. Fields are only ever added within v1.
+`--json` prints a `runrack.snapshot/v1` document with RFC 3339 UTC times and durations in seconds. Fields are only ever added within v1. For a dashboard that reads it all day, see [Feed a dashboard](#feed-a-dashboard).
 
 ## What runrack reads
 
@@ -136,6 +139,31 @@ WantedBy=multi-user.target
 sudo systemctl daemon-reload
 sudo systemctl enable --now runrack-console
 ```
+
+## Feed a dashboard
+
+`--json-file` runs the same collectors as the board, without a terminal, and writes the `--json` document to a file every `--every`. Finished jobs are saved to the history file like on the board, so the results of a runner container that is deleted right after its job stay in `recent`. Each write replaces the file in one rename, with mode `0640`. A failed write is logged to stderr and tried again at the next interval.
+
+```ini
+# /etc/systemd/system/runrack-json.service
+[Unit]
+Description=runrack snapshot for the dashboard
+
+[Service]
+Type=simple
+User=<user>
+Group=<group of the dashboard>
+RuntimeDirectory=runrack
+RuntimeDirectoryMode=0750
+ExecStart=/home/<user>/.local/bin/runrack --json-file /run/runrack/snapshot.json --every 10s
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`<user>` needs the same [permissions](#permissions) as for the board.
 
 ![runrack board in a truecolor terminal](docs/board.png)
 

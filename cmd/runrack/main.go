@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -31,6 +30,8 @@ type options struct {
 	timeout    time.Duration
 	demo       bool
 	jsonOut    bool
+	jsonFile   string
+	every      time.Duration
 	once       bool
 	width      int
 }
@@ -58,6 +59,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "doctor":
 		return doctor(opts, stdout)
 	}
+	if opts.jsonFile != "" {
+		return runJSONFile(opts, stderr)
+	}
 	if opts.jsonOut {
 		return printJSON(opts, stdout, stderr)
 	}
@@ -79,6 +83,8 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 	fs.DurationVar(&opts.timeout, "timeout", 10*time.Second, "time limit for --json, --once and doctor")
 	fs.BoolVar(&opts.demo, "demo", false, "show a made-up rack of runners")
 	fs.BoolVar(&opts.jsonOut, "json", false, "print one snapshot as JSON and exit")
+	fs.StringVar(&opts.jsonFile, "json-file", "", "keep collecting and write the --json snapshot to this file, replaced atomically")
+	fs.DurationVar(&opts.every, "every", 10*time.Second, "how often --json-file writes the file")
 	fs.BoolVar(&opts.once, "once", false, "print the board once and exit")
 	fs.IntVar(&opts.width, "width", 0, "board width for --once (default: terminal width or 120)")
 	fs.Usage = func() {
@@ -99,6 +105,14 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 	if _, err := path.Match(opts.containers, ""); err != nil {
 		fmt.Fprintf(stderr, "runrack: --containers %q: %v\n", opts.containers, err)
 		return opts, errors.New("bad --containers")
+	}
+	if opts.every <= 0 {
+		fmt.Fprintf(stderr, "runrack: --every must be above zero\n")
+		return opts, errors.New("bad --every")
+	}
+	if opts.jsonFile != "" && (opts.jsonOut || opts.once) {
+		fmt.Fprintf(stderr, "runrack: --json-file cannot be combined with --json or --once\n")
+		return opts, errors.New("conflicting output flags")
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprintf(stderr, "runrack: unexpected argument %q\n", fs.Arg(0))
@@ -136,9 +150,7 @@ func printJSON(opts options, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "runrack:", err)
 		return 1
 	}
-	enc := json.NewEncoder(stdout)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(snap); err != nil {
+	if err := encodeSnapshot(stdout, snap); err != nil {
 		fmt.Fprintln(stderr, "runrack:", err)
 		return 1
 	}

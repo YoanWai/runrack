@@ -22,7 +22,7 @@ It never reads `.credentials`, `.credentials_rsaparams`, `.env` or `.path`, neve
 
 From the Worker log's job message it keeps the repository, workflow, run id, number and attempt, refs, event, actor, commit, server URL, the PR title or the pushed commit's subject, and the number of steps. The rest of the message, masked secrets included, is skipped by the JSON decoder.
 
-It writes one file: finished jobs as shown on the board, in `$XDG_STATE_HOME/runrack/history.json` (default `~/.local/state/runrack/history.json`), in a directory only the user can read.
+It writes one file on its own: finished jobs as shown on the board, in `$XDG_STATE_HOME/runrack/history.json` (default `~/.local/state/runrack/history.json`), in a directory only the user can read. With `--json-file PATH` it also writes the snapshot to that path, readable by the user and the group.
 
 ## The command allowlist
 
